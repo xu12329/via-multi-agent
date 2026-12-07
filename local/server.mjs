@@ -393,7 +393,8 @@ async function createController(session) {
       worker: 'codex', group: scope.group, cwd: scope.cwd, prompt,
       model: process.env.VIA_SUPERVISOR_MODEL || undefined,
       effort: process.env.VIA_SOL_SUPERVISOR_EFFORT || 'medium',
-      permissions: process.env.VIA_SOL_SUPERVISOR_PERMISSIONS === 'restricted' ? 'restricted' : 'full',
+      // Supervisors consume worker-controlled text, so automatic review must remain least-privileged.
+      permissions: 'restricted',
     }, null, true).then(result => tasks.get(result.id))
     supervisors.set(key, pending)
     pending.catch(() => { if (supervisors.get(key) === pending) supervisors.delete(key) })

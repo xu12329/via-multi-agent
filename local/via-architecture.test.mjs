@@ -526,6 +526,7 @@ test('Sol supervisor monitors, recovers from crashes/failures, enforces Claude a
   const ctx = await startDaemonClient(t, {
     VIA_SUPERVISOR_WATCHDOG_MS: '40',
     VIA_SUPERVISOR_STALL_MS: '120',
+    VIA_SOL_SUPERVISOR_PERMISSIONS: 'full',
   })
 
   // Force supervisor to crash once on first wake to prove supervisors.get(key) does NOT wedge
@@ -581,22 +582,26 @@ test('Sol supervisor monitors, recovers from crashes/failures, enforces Claude a
   assert.ok(supTask)
   assert.equal(supTask.role, 'supervisor')
   assert.equal(supTask.supervisor, true)
+  assert.equal(supTask.permissions, 'restricted')
   const supHistory = ctx.value(await ctx.callTool('history', { cwd: ctx.work, group: 'sup-g' }))
   const supMember = supHistory.members.find(x => x.id === sup.agentId)
   assert.ok(supMember)
   assert.equal(supMember.role, 'supervisor')
   assert.equal(supMember.supervisor, true)
+  assert.equal(supMember.permissions, 'restricted')
 
   // Verify recovered w2 finished
   await ctx.until(async () => ctx.value(await ctx.callTool('status', { id: w2.id, group: 'sup-g' })).state === 'completed')
 
-  // Check supervisor's own thread/start settings in RPC log: 'gpt-6.3-sol' from 'sol' alias, 'full' permissions!
+  // Automatic supervisors remain restricted even if the legacy environment override requests full access.
   const rpcCalls = await readJsonLines(ctx.rpcLogPath)
   const supStarts = rpcCalls.filter(c => c.method === 'thread/start' && c.params?.config?.mcp_servers?.concord?.enabled_tools?.includes('group_status'))
   assert.ok(supStarts.length >= 1)
   assert.equal(supStarts.at(-1).params.model, 'gpt-6.3-sol')
-  assert.equal(supStarts.at(-1).params.approvalPolicy, 'never')
-  assert.equal(supStarts.at(-1).params.sandbox, 'danger-full-access')
+  assert.equal(supStarts.at(-1).params.approvalPolicy, 'on-request')
+  assert.equal(supStarts.at(-1).params.approvalsReviewer, 'user')
+  assert.equal(supStarts.at(-1).params.sandbox, 'workspace-write')
+  assert.equal(supStarts.at(-1).params.config.sandbox_workspace_write.network_access, false)
   assert.equal(supStarts.at(-1).params.config.model_reasoning_effort, 'medium')
 
   // Now start a stalling worker and verify watchdog checkStalled wakes supervisor again
