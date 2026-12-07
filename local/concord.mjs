@@ -165,6 +165,11 @@ export async function createConcord({ entry, board, wake, history, observeRead, 
     if (member.task.depth === 2 && to !== member.task.parentId) {
       throw Error(`Leaf workers may only message their direct parent (${member.task.parentId})`)
     }
+    const recipient = clients.get(to)?.task
+    if (!recipient) throw Error('Concord recipient is unavailable')
+    if (recipient.depth === 2 && recipient.parentId !== member.task.id) {
+      throw Error(`Leaf workers may only receive work from their direct parent (${recipient.parentId})`)
+    }
     if (args.wake_on_reply !== undefined && typeof args.wake_on_reply !== 'boolean') throw Error('Invalid reply wake option')
     if (args.wake_on_reply && (operation !== 'prompt' || args.expects_reply === false || clients.get(to)?.task.depth === 0)) {
       throw Error('Reply wake requires an expected worker-to-worker reply')
